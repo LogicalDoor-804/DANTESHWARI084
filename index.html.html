@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Danteshwari Cement Product (Bastar) — LogicalDoor PLC Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          },
+          colors: {
+            slate950: '#090d16',
+            slate900: '#101726',
+            slate850: '#162033',
+            slate800: '#1e2b42',
+            amberIndustrial: '#f59e0b',
+            steelBlue: '#38bdf8'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090d16;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+    .mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes pulseAmber {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35); }
+      50% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+    }
+    .pulse-amber { animation: pulseAmber 2.2s infinite; }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate950 text-slate-100 selection:bg-amber-500/30 selection:text-amber-200">
+  <!-- Toast / Status Banner -->
+  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-md rounded-xl border border-amber-500/40 bg-slate-900/95 px-4 py-3 text-sm text-slate-100 shadow-2xl backdrop-blur">
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span id="toastDot" class="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400"></span>
+        <span id="toastText" class="leading-snug"></span>
+      </div>
+      <button type="button" onclick="hideToast()" class="rounded-md px-1.5 py-0.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-white">✕</button>
+    </div>
+  </div>
+
+  <!-- ================= OFFICE FLEX / DISPLAY MODE OVERLAY ================= -->
+  <section id="flexDisplayOverlay" class="fixed inset-0 z-40 hidden flex-col justify-between bg-gradient-to-br from-[#070b13] via-[#0d1526] to-[#111c33] p-4 sm:p-7 lg:p-10">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/90 pb-4">
+      <div class="flex items-center gap-4">
+        <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/10 text-amber-400 shadow-lg">
+          <svg class="h-8 w-8" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="30" height="30" rx="8" stroke="currentColor" stroke-width="2.4"/>
+            <path d="M11 25V11H18.5C22.09 11 25 13.91 25 17.5V25H11Z" stroke="#38bdf8" stroke-width="2.2"/>
+            <circle cx="15" cy="18" r="2.2" fill="#fbbf24"/>
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-0.5 text-xs font-bold tracking-wider text-amber-300 uppercase">
+              LOGICALDOOR INDUSTRIAL PLC
+            </span>
+            <span id="flexConnBadge" class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-xs font-mono text-slate-300">
+              OFFLINE
+            </span>
+            <span id="flexSimBadge" class="hidden rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 text-xs font-mono text-sky-300">
+              TEST SIM
+            </span>
+          </div>
+          <h1 class="mt-1 text-xl font-extrabold tracking-tight text-white sm:text-3xl lg:text-4xl">
+            DANTESHWARI CEMENT PRODUCT <span class="text-amber-400">(BASTAR)</span>
+          </h1>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 px-4 py-2 text-right">
+          <div id="flexClock" class="mono-num text-lg font-bold text-white sm:text-2xl">--:--:--</div>
+          <div id="flexDate" class="text-xs text-slate-400">---</div>
+        </div>
+        <button type="button" onclick="toggleFlexMode(false)" class="rounded-xl border border-amber-400/50 bg-amber-500 px-4 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-amber-400 active:scale-[0.99]">
+          <span data-i18n="exitFlex">डैशबोर्ड खोलें</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="my-auto grid grid-cols-1 gap-5 py-6 lg:grid-cols-12">
+      <!-- AGG Load Cell -->
+      <div class="flex flex-col justify-between rounded-3xl border border-slate-800 bg-slate-900/75 p-6 shadow-xl lg:col-span-4">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-semibold tracking-wider text-sky-400 uppercase" data-i18n="aggHopperLoad">AGG लोड सेल (H1–H4)</span>
+          <span id="flexLcStatus" class="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-xs font-mono font-semibold text-emerald-300">LC OK</span>
+        </div>
+        <div class="my-5">
+          <div id="flexAggWeight" class="mono-num text-5xl font-extrabold text-white sm:text-6xl xl:text-7xl">0.0</div>
+          <div class="mt-1 text-sm font-medium text-slate-400">KG <span data-i18n="liveWeight">लाइव वज़न</span></div>
+        </div>
+        <div class="flex items-center justify-between border-t border-slate-800 pt-3 text-xs font-mono text-slate-400">
+          <span>LINK: <strong id="flexLinkMode" class="text-slate-200">--</strong></span>
+          <span>SD: <strong id="flexSdStatus" class="text-slate-200">--</strong></span>
+        </div>
+      </div>
+
+      <!-- Cement Load Cell -->
+      <div class="flex flex-col justify-between rounded-3xl border border-slate-800 bg-slate-900/75 p-6 shadow-xl lg:col-span-4">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-semibold tracking-wider text-amber-400 uppercase" data-i18n="cementLoadCell">सीमेंट लोड सेल</span>
+          <span id="flexBatchCounterPill" class="rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-mono font-semibold text-amber-300">BATCH #0</span>
+        </div>
+        <div class="my-5">
+          <div id="flexCementWeight" class="mono-num text-5xl font-extrabold text-amber-300 sm:text-6xl xl:text-7xl">0.0</div>
+          <div class="mt-1 text-sm font-medium text-slate-400">KG <span data-i18n="liveWeight">लाइव वज़न</span></div>
+        </div>
+        <div class="flex items-center justify-between border-t border-slate-800 pt-3 text-xs font-mono text-slate-400">
+          <span data-i18n="totalBatchesLabel">कुल बैच</span>
+          <strong id="flexTotalBatches" class="text-lg text-white">0</strong>
+        </div>
+      </div>
+
+      <!-- Active Batch / Office Monitor Card -->
+      <div class="flex flex-col justify-between rounded-3xl border border-amber-500/30 bg-slate-900/85 p-6 shadow-xl lg:col-span-4">
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-semibold tracking-wider text-amber-300 uppercase" data-i18n="plcStatusCard">PLC अवस्था व गेट</span>
+            <span id="flexPlcState" class="rounded-full bg-slate-800 px-3 py-1 text-xs font-mono font-bold text-sky-300">IDLE</span>
+          </div>
+          <div class="mt-5 space-y-3">
+            <div class="flex items-center justify-between rounded-2xl bg-slate-950/70 px-4 py-3">
+              <span class="text-sm text-slate-400" data-i18n="activeGateLabel">सक्रिय गेट</span>
+              <span id="flexGateBadge" class="mono-num rounded-lg bg-slate-800 px-3 py-1 text-base font-bold text-slate-200">NONE · CLOSED</span>
+            </div>
+            <div class="rounded-2xl bg-slate-950/70 px-4 py-3">
+              <div class="flex items-center justify-between text-xs text-slate-400">
+                <span data-i18n="stepProgressLabel">स्टेप प्रोग्रेस</span>
+                <span id="flexStepText" class="mono-num font-semibold text-white">0.0 / 0.0 kg</span>
+              </div>
+              <div class="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div id="flexStepBar" class="h-full w-0 rounded-full bg-gradient-to-r from-sky-400 to-amber-400 transition-all duration-300"></div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between rounded-2xl bg-slate-950/70 px-4 py-2.5 text-xs font-mono">
+              <span class="text-slate-400">TOTAL LOADED</span>
+              <span id="flexTotalLoaded" class="text-sm font-bold text-emerald-400">0.0 kg</span>
+            </div>
+          </div>
+        </div>
+        <div id="flexLatestAlert" class="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2 text-xs text-slate-300">
+          <span data-i18n="noActiveAlert">कोई सक्रिय अलर्ट नहीं</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/90 pt-3 text-xs text-slate-400">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-amber-400">LOGICALDOOR</span>
+        <span>·</span>
+        <span>Danteshwari Cement Product (Bastar) — Smart Adaptive Batching Monitor</span>
+      </div>
+      <div class="font-mono text-slate-500">PLC Client: DanteshwariPLCClient · danteshwari/plc01/*</div>
+    </div>
+  </section>
+
+  <!-- ================= MAIN APPLICATION SHELL ================= -->
+  <div id="mainAppShell" class="mx-auto max-w-7xl px-3 py-4 sm:px-6 lg:px-8">
+    <header class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl sm:p-5">
+      <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div class="flex items-start gap-3.5 sm:items-center">
+          <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/15 text-amber-400">
+            <svg class="h-7 w-7" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="3" y="3" width="30" height="30" rx="8" stroke="currentColor" stroke-width="2.4"/>
+              <path d="M11 25V11H18.5C22.09 11 25 13.91 25 17.5V25H11Z" stroke="#38bdf8" stroke-width="2.2"/>
+              <circle cx="15" cy="18" r="2.2" fill="#fbbf24"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="rounded-md bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-amber-300 uppercase">
+                LOGICALDOOR
+              </span>
+              <span id="mqttStatusPill" class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-mono text-amber-300">
+                <span id="mqttStatusDot" class="h-2 w-2 animate-pulse rounded-full bg-amber-400"></span>
+                <span id="mqttStatusText">RECONNECTING</span>
+              </span>
+              <span id="retryCountdownBadge" class="rounded-full border border-slate-700 bg-slate-800/80 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                AUTO-SYNC
+              </span>
+              <span id="simBadge" class="hidden rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 text-xs font-mono text-sky-300">
+                TEST SIM ON
+              </span>
+            </div>
+            <h1 class="mt-1 text-lg font-extrabold tracking-tight text-white sm:text-2xl">
+              DANTESHWARI CEMENT PRODUCT <span class="text-amber-400">(BASTAR)</span>
+            </h1>
+            <p class="text-xs text-slate-400" data-i18n="headerSubtitle">
+              लाइव ESP32 मास्टर PLC डैशबोर्ड · DanteshwariPLCClient · स्मार्ट 5-चैनल अडैप्टिव बैचिंग
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="toggleFlexMode(true)" class="pulse-amber inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-gradient-to-r from-amber-500 to-amber-400 px-3.5 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:brightness-105 active:scale-[0.99] sm:text-sm">
+            <span>🖥</span>
+            <span data-i18n="flexDisplayBtn">ऑफिस फ्लेक्स मोड</span>
+          </button>
+
+          <button type="button" onclick="manualReconnectMqtt()" class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25 active:scale-[0.99] sm:text-sm">
+            <span>🔁</span>
+            <span data-i18n="reconnectBtn">रीकनेक्ट</span>
+          </button>
+
+          <button type="button" onclick="toggleBrokerSettingsDrawer()" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/90 px-3 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 active:scale-[0.99] sm:text-sm">
+            <span>⚙</span>
+            <span data-i18n="brokerSettingsBtn">ब्रोकर सेटिंग्स</span>
+          </button>
+
+          <button type="button" onclick="toggleLanguage()" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/90 px-3 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 active:scale-[0.99] sm:text-sm">
+            <span>🌐</span>
+            <span id="langToggleLabel">Hinglish</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Broker Settings Drawer -->
+      <div id="brokerSettingsDrawer" class="mt-4 hidden rounded-xl border border-slate-800/90 bg-slate-950/80 p-3.5">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+          <div class="lg:col-span-3">
+            <label class="block text-[11px] font-semibold tracking-wider text-slate-400 uppercase" data-i18n="brokerHostLabel">MQTT ब्रोकर होस्ट</label>
+            <input id="mqttHostInput" type="text" value="broker.hivemq.com" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-white focus:border-amber-400 focus:outline-none sm:text-sm" />
+          </div>
+          <div class="lg:col-span-2">
+            <label class="block text-[11px] font-semibold tracking-wider text-slate-400 uppercase" data-i18n="wsPortLabel">WS पोर्ट (8884/8000)</label>
+            <input id="mqttPortInput" type="number" min="1" max="65535" value="8884" onchange="syncTlsWithPort()" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-white focus:border-amber-400 focus:outline-none sm:text-sm" />
+          </div>
+          <div class="lg:col-span-2">
+            <label class="block text-[11px] font-semibold tracking-wider text-slate-400 uppercase">WS Path</label>
+            <input id="mqttPathInput" type="text" value="/mqtt" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-white focus:border-amber-400 focus:outline-none sm:text-sm" />
+          </div>
+          <div class="lg:col-span-2">
+            <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2.5 text-xs font-medium text-slate-200 select-none">
+              <input id="mqttTlsToggle" type="checkbox" checked class="h-4 w-4 rounded border-slate-600 bg-slate-800 text-amber-500 focus:ring-amber-400" />
+              <span>WSS / TLS</span>
+            </label>
+          </div>
+          <div class="flex items-center gap-2 lg:col-span-3">
+            <button type="button" onclick="applyBrokerSettingsAndConnect()" class="w-full rounded-lg bg-amber-500 px-3 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 sm:text-sm" data-i18n="applyConnectBtn">
+              लागू करें व कनेक्ट
+            </button>
+            <button type="button" onclick="disconnectMqttBroker()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-700" title="Disconnect">
+              OFF
+            </button>
+          </div>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2.5 font-mono text-[11px] text-slate-400">
+          <div>PLC Client ID: <strong class="text-amber-300">DanteshwariPLCClient</strong> · Browser ID: <strong id="browserClientIdText" class="text-sky-300">---</strong></div>
+          <div id="activeEndpointLabel" class="text-slate-500">wss://broker.hivemq.com:8884/mqtt</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ================= LIVE TELEMETRY CARDS ================= -->
+    <section class="mt-5">
+      <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-bold tracking-wider text-slate-300 uppercase" data-i18n="liveTelemetryTitle">
+          लाइव टेलीमेट्री (danteshwari/plc01/telemetry)
+        </h2>
+        <span id="lastTelemetryTime" class="font-mono text-xs text-slate-500">WAITING FOR ESP32...</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-lg">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold tracking-wider text-sky-400 uppercase" data-i18n="aggWeightCard">AGG वज़न (H1–H4)</span>
+            <span id="loadCellBadge" class="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-300">LC: --</span>
+          </div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="telAggWeight" class="mono-num text-3xl font-extrabold text-white sm:text-4xl">0.0</span>
+            <span class="text-xs font-semibold text-slate-400">kg</span>
+          </div>
+          <p class="mt-1.5 text-[11px] text-slate-400" data-i18n="aggHopperHint">Common SCK HX711 · Aggregate</p>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-lg">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold tracking-wider text-amber-400 uppercase" data-i18n="cementWeightCard">सीमेंट वज़न</span>
+            <span id="telBatchCountBadge" class="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300">BATCH #0</span>
+          </div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="telCementWeight" class="mono-num text-3xl font-extrabold text-amber-300 sm:text-4xl">0.0</span>
+            <span class="text-xs font-semibold text-slate-400">kg</span>
+          </div>
+          <p class="mt-1.5 text-[11px] text-slate-400"><span data-i18n="totalBatchesLabel">कुल बैच</span>: <strong id="telTotalBatches" class="mono-num text-slate-200">0</strong></p>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-lg">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold tracking-wider text-slate-300 uppercase" data-i18n="radioSdCardTitle">UDP लिंक व SD कार्ड</span>
+            <span id="telLinkModeBadge" class="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-300">OFFLINE</span>
+          </div>
+          <div class="mt-2.5 flex items-center justify-between rounded-xl bg-slate-950/70 px-3 py-2">
+            <span class="text-xs text-slate-400">SD Card</span>
+            <span id="telSdStatus" class="mono-num text-xs font-bold text-slate-300">--</span>
+          </div>
+          <div class="mt-2 flex items-center justify-between rounded-xl bg-slate-950/70 px-3 py-2">
+            <span class="text-xs text-slate-400">UDP Bridge</span>
+            <span class="mono-num text-xs font-semibold text-slate-200">PORT 4210</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-lg">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold tracking-wider text-emerald-400 uppercase" data-i18n="plcGateCard">PLC स्टेट व गेट</span>
+            <span id="telPlcState" class="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-300">IDLE</span>
+          </div>
+          <div class="mt-2 flex items-center justify-between gap-2">
+            <span id="telGateName" class="mono-num rounded-lg bg-slate-800 px-2.5 py-1 text-sm font-bold text-white">NONE</span>
+            <span id="telGateState" class="rounded-lg bg-slate-800 px-2.5 py-1 font-mono text-xs font-bold text-slate-300">CLOSED</span>
+          </div>
+          <div class="mt-2.5">
+            <div class="flex justify-between font-mono text-[11px] text-slate-300">
+              <span id="telModeLabel">MODE: -</span>
+              <span id="telStepProgress">0.0 / 0.0 kg</span>
+            </div>
+            <div class="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div id="telStepBar" class="h-full w-0 rounded-full bg-amber-400 transition-all duration-300"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= MAIN WORKSPACE GRID ================= -->
+    <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div class="space-y-6 lg:col-span-7">
+        <!-- RECIPE EDITOR -->
+        <section class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
+            <div>
+              <h2 class="text-base font-bold text-white sm:text-lg" data-i18n="recipeEditorTitle">रेसिपी एडिटर (SET_RECIPE)</h2>
+              <p class="text-xs text-slate-400" data-i18n="recipeEditorSub">4 एग्रीगेट हॉपर (0–500 kg) और सीमेंट (0–500 kg) सेट करें</p>
+            </div>
+            <div class="inline-flex rounded-xl border border-slate-700 bg-slate-950 p-1">
+              <button type="button" id="tabSmallBrick" onclick="switchRecipeMode('SMALL')" class="rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition sm:text-sm">SMALL (F)</button>
+              <button type="button" id="tabBigBrick" onclick="switchRecipeMode('BIG')" class="rounded-lg px-3.5 py-1.5 text-xs font-bold text-slate-300 transition hover:text-white sm:text-sm">BIG (G)</button>
+            </div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+            <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+              <label for="recAgg0" class="block font-mono text-xs font-semibold text-sky-300">agg[0] · H1</label>
+              <input id="recAgg0" type="number" min="0" max="500" step="1" oninput="updateRecipePreview()" class="mono-num mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-sm font-bold text-white focus:border-amber-400 focus:outline-none" />
+              <span class="mt-1 block text-[10px] text-slate-500">0–500 kg</span>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+              <label for="recAgg1" class="block font-mono text-xs font-semibold text-sky-300">agg[1] · H2</label>
+              <input id="recAgg1" type="number" min="0" max="500" step="1" oninput="updateRecipePreview()" class="mono-num mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-sm font-bold text-white focus:border-amber-400 focus:outline-none" />
+              <span class="mt-1 block text-[10px] text-slate-500">0–500 kg</span>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+              <label for="recAgg2" class="block font-mono text-xs font-semibold text-sky-300">agg[2] · H3</label>
+              <input id="recAgg2" type="number" min="0" max="500" step="1" oninput="updateRecipePreview()" class="mono-num mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-sm font-bold text-white focus:border-amber-400 focus:outline-none" />
+              <span class="mt-1 block text-[10px] text-slate-500">0–500 kg</span>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+              <label for="recAgg3" class="block font-mono text-xs font-semibold text-sky-300">agg[3] · H4</label>
+              <input id="recAgg3" type="number" min="0" max="500" step="1" oninput="updateRecipePreview()" class="mono-num mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-sm font-bold text-white focus:border-amber-400 focus:outline-none" />
+              <span class="mt-1 block text-[10px] text-slate-500">0–500 kg</span>
+            </div>
+            <div class="col-span-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 sm:col-span-1">
+              <label for="recCement" class="block font-mono text-xs font-semibold text-amber-300">cement</label>
+              <input id="recCement" type="number" min="0" max="500" step="1" oninput="updateRecipePreview()" class="mono-num mt-1.5 w-full rounded-lg border border-amber-500/40 bg-slate-900 px-2.5 py-2 text-sm font-bold text-amber-200 focus:border-amber-400 focus:outline-none" />
+              <span class="mt-1 block text-[10px] text-amber-300/70">0–500 kg</span>
+            </div>
+          </div>
+
+          <div class="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3.5 py-2.5">
+            <label class="flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-amber-200 select-none sm:text-sm">
+              <input id="autoResetRecipeToggle" type="checkbox" checked class="h-4 w-4 rounded border-slate-600 bg-slate-800 text-amber-500 focus:ring-amber-400" />
+              <span data-i18n="autoResetRecipeLabel">रेसिपी अपडेट के बाद ऑटो-रीसेट PLC (`resetCounter: false`)</span>
+            </label>
+            <span class="font-mono text-[11px] text-slate-400">+700ms → RESET_PLC</span>
+          </div>
+
+          <div class="mt-3.5 flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+              <div><span class="text-slate-400" data-i18n="aggSubtotalLabel">AGG कुल</span>: <strong id="recAggTotal" class="mono-num text-sky-300">140 kg</strong></div>
+              <div><span class="text-slate-400" data-i18n="cementLabel">सीमेंट</span>: <strong id="recCementTotal" class="mono-num text-amber-300">25 kg</strong></div>
+              <div class="rounded-lg bg-slate-800/90 px-2.5 py-1"><span class="text-slate-300" data-i18n="batchTotalLabel">बैच टोटल</span>: <strong id="recGrandTotal" class="mono-num text-emerald-400">165 kg</strong></div>
+            </div>
+            <button type="button" onclick="sendRecipeCommand()" class="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:bg-amber-400 active:scale-[0.99] sm:text-sm">
+              <span>📤</span>
+              <span data-i18n="sendRecipeBtn">रेसिपी भेजें (SET_RECIPE)</span>
+            </button>
+          </div>
+
+          <div class="mt-3 overflow-x-auto rounded-lg border border-slate-800/80 bg-slate-950 px-3 py-2 font-mono text-[11px] text-slate-400">
+            <span class="text-slate-500">danteshwari/plc01/cmd → </span>
+            <span id="recipeJsonPreview" class="text-sky-300"></span>
+          </div>
+        </section>
+
+        <!-- BATCHING REPORT + SEPARATE SMALL & BIG SUMMARY -->
+        <section class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
+            <div>
+              <h2 class="text-base font-bold text-white sm:text-lg" data-i18n="reportTitle">बैचिंग रिपोर्ट व दिनांक/समय खोज</h2>
+              <p class="text-xs text-slate-400" data-i18n="reportSub">SMALL (F) व BIG (G) का अलग-अलग हिसाब + CSV एक्सपोर्ट</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="requestReportCommand()" class="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs font-bold text-sky-200 transition hover:bg-sky-500/25 active:scale-[0.99]">
+                <span>🔄</span>
+                <span data-i18n="requestReportBtn">रिपोर्ट मंगवाएं (GET_REPORT)</span>
+              </button>
+              <button type="button" onclick="exportBatchesCsv()" class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25 active:scale-[0.99]">
+                <span>⬇</span>
+                <span>CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <div>
+              <label for="searchBatchId" class="block text-[11px] font-semibold text-slate-400 uppercase" data-i18n="searchIdLabel">बैच ID खोजें</label>
+              <input id="searchBatchId" type="text" placeholder="e.g. 1, 24" oninput="renderBatchReportTable()" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none sm:text-sm" />
+            </div>
+            <div>
+              <label for="filterBatchMode" class="block text-[11px] font-semibold text-slate-400 uppercase" data-i18n="modeFilterLabel">मोड फ़िल्टर</label>
+              <select id="filterBatchMode" onchange="renderBatchReportTable()" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-xs text-white focus:border-amber-400 focus:outline-none sm:text-sm">
+                <option value="ALL" selected>ALL</option>
+                <option value="SMALL">SMALL</option>
+                <option value="BIG">BIG</option>
+              </select>
+            </div>
+            <div>
+              <label for="filterFromDate" class="block text-[11px] font-semibold text-slate-400 uppercase" data-i18n="fromDateLabel">कब से (From)</label>
+              <input id="filterFromDate" type="datetime-local" onchange="renderBatchReportTable()" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-xs text-white focus:border-amber-400 focus:outline-none" />
+            </div>
+            <div>
+              <label for="filterToDate" class="block text-[11px] font-semibold text-slate-400 uppercase" data-i18n="toDateLabel">कब तक (To)</label>
+              <input id="filterToDate" type="datetime-local" onchange="renderBatchReportTable()" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 font-mono text-xs text-white focus:border-amber-400 focus:outline-none" />
+            </div>
+            <div class="flex items-end">
+              <button type="button" onclick="resetReportFilters()" class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700" data-i18n="clearFilterBtn">फ़िल्टर साफ़</button>
+            </div>
+          </div>
+
+          <!-- Separate SMALL vs BIG Summary Cards -->
+          <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div class="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-xs font-bold text-sky-300">SMALL BRICK (F) HISAB</span>
+                <span id="smallCountBadge" class="rounded bg-sky-500/20 px-2 py-0.5 font-mono text-xs font-bold text-sky-200">0 BATCH</span>
+              </div>
+              <div class="mt-2 grid grid-cols-3 gap-2 font-mono text-xs">
+                <div><div class="text-[10px] text-slate-400">AGG</div><div id="smallAggSum" class="font-bold text-white">0.0 kg</div></div>
+                <div><div class="text-[10px] text-slate-400">CMT</div><div id="smallCmtSum" class="font-bold text-amber-300">0.0 kg</div></div>
+                <div><div class="text-[10px] text-slate-400">TOTAL</div><div id="smallTotSum" class="font-bold text-emerald-300">0.0 kg</div></div>
+              </div>
+            </div>
+
+            <div class="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-xs font-bold text-amber-300">BIG BRICK (G) HISAB</span>
+                <span id="bigCountBadge" class="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-xs font-bold text-amber-200">0 BATCH</span>
+              </div>
+              <div class="mt-2 grid grid-cols-3 gap-2 font-mono text-xs">
+                <div><div class="text-[10px] text-slate-400">AGG</div><div id="bigAggSum" class="font-bold text-white">0.0 kg</div></div>
+                <div><div class="text-[10px] text-slate-400">CMT</div><div id="bigCmtSum" class="font-bold text-amber-300">0.0 kg</div></div>
+                <div><div class="text-[10px] text-slate-400">TOTAL</div><div id="bigTotSum" class="font-bold text-emerald-300">0.0 kg</div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Combined Filtered Totals Strip -->
+          <div class="mt-3 grid grid-cols-2 gap-2.5 rounded-xl border border-slate-800 bg-slate-950/75 p-3 sm:grid-cols-4">
+            <div><div class="text-[11px] text-slate-400" data-i18n="filteredCountLabel">फ़िल्टर बैच</div><div id="repCount" class="mono-num text-base font-bold text-white">0</div></div>
+            <div><div class="text-[11px] text-slate-400" data-i18n="repAggTotalLabel">कुल AGG</div><div id="repAggSum" class="mono-num text-base font-bold text-sky-300">0.0 kg</div></div>
+            <div><div class="text-[11px] text-slate-400" data-i18n="repCementTotalLabel">कुल सीमेंट</div><div id="repCementSum" class="mono-num text-base font-bold text-amber-300">0.0 kg</div></div>
+            <div><div class="text-[11px] text-slate-400" data-i18n="repGrandTotalLabel">कुल मटीरियल</div><div id="repGrandSum" class="mono-num text-base font-bold text-emerald-400">0.0 kg</div></div>
+          </div>
+
+          <div class="mt-4 max-h-96 overflow-auto rounded-xl border border-slate-800">
+            <table class="min-w-full divide-y divide-slate-800 text-left text-xs">
+              <thead class="sticky top-0 bg-slate-950 font-mono text-[11px] text-slate-400 uppercase">
+                <tr>
+                  <th class="px-3 py-2.5">#ID</th>
+                  <th class="px-3 py-2.5">MODE</th>
+                  <th class="px-3 py-2.5">H1..H4</th>
+                  <th class="px-3 py-2.5">CMT</th>
+                  <th class="px-3 py-2.5">TOTAL</th>
+                  <th class="px-3 py-2.5">DUR</th>
+                  <th class="px-3 py-2.5">TIMESTAMP</th>
+                </tr>
+              </thead>
+              <tbody id="batchReportBody" class="divide-y divide-slate-800/70 bg-slate-900/60 mono-num text-slate-200">
+                <tr>
+                  <td colspan="7" class="px-4 py-8 text-center font-sans text-xs text-slate-500" data-i18n="noBatchRecords">
+                    लाइव ESP32 बैच डेटा का इंतज़ार है। GET_REPORT दबाएं या नीचे Test Packet / Sim उपयोग करें।
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div class="space-y-6 lg:col-span-5">
+        <section class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl sm:p-5">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-3.5">
+            <div>
+              <h2 class="text-base font-bold text-white sm:text-lg" data-i18n="alertsTitle">सिस्टम अलर्ट फ़ीड</h2>
+              <p class="font-mono text-[11px] text-slate-400">danteshwari/plc01/alert</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="alertCountBadge" class="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-300">0</span>
+              <button type="button" onclick="clearAlertsList()" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-slate-700" data-i18n="clearAlertsBtn">साफ़ करें</button>
+            </div>
+          </div>
+          <div id="alertsFeedContainer" class="mt-4 max-h-80 space-y-2.5 overflow-y-auto pr-1">
+            <div id="emptyAlertsPlaceholder" class="rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-6 text-center text-xs text-slate-500" data-i18n="noAlertsMsg">
+              कोई अलर्ट प्राप्त नहीं हुआ। फ्लो ब्लॉक, बैच अबॉर्ट या SD/PLC अलर्ट यहाँ दिखेंगे।
+            </div>
+          </div>
+        </section>
+
+        <section class="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-xl sm:p-5">
+          <div class="border-b border-slate-800 pb-3.5">
+            <h2 class="text-base font-bold text-white sm:text-lg" data-i18n="plcActionsTitle">PLC व SD कार्ड नियंत्रण</h2>
+            <p class="text-xs text-slate-400" data-i18n="plcActionsSub">पहले Arm करें, फिर Confirm भेजें</p>
+          </div>
+
+          <div class="mt-4 rounded-xl border border-amber-500/25 bg-slate-950/75 p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="font-mono text-xs font-bold text-amber-300">FORMAT_SD</div>
+                <div class="text-xs text-slate-400" data-i18n="formatSdDesc">SD कार्ड (/batches.csv) फ़ॉर्मेट व री-इनिशियलाइज़ करें</div>
+              </div>
+              <button type="button" id="armFormatSdBtn" onclick="armAction('FORMAT_SD')" class="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25" data-i18n="armBtn">Arm</button>
+            </div>
+            <div id="confirmFormatSdBox" class="mt-3 hidden items-center justify-between gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2">
+              <span class="text-xs font-semibold text-amber-200" data-i18n="confirmFormatSdText">क्या आप वाकई SD कार्ड फ़ॉर्मेट करना चाहते हैं?</span>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="cancelArmedAction('FORMAT_SD')" class="rounded-md bg-slate-800 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-700" data-i18n="cancelBtn">रद्द</button>
+                <button type="button" onclick="executeConfirmedAction('FORMAT_SD')" class="rounded-md bg-amber-500 px-3 py-1 text-xs font-bold text-slate-950 hover:bg-amber-400" data-i18n="confirmSendBtn">पुष्टि व भेजें</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-3.5 rounded-xl border border-rose-500/25 bg-slate-950/75 p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="font-mono text-xs font-bold text-rose-300">RESET_PLC</div>
+                <div class="text-xs text-slate-400" data-i18n="resetPlcDesc">ESP32 मास्टर PLC को सुरक्षित रीस्टार्ट करें</div>
+              </div>
+              <button type="button" id="armResetPlcBtn" onclick="armAction('RESET_PLC')" class="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25" data-i18n="armBtn">Arm</button>
+            </div>
+            <label class="mt-2.5 flex cursor-pointer items-center gap-2 text-xs text-slate-300 select-none">
+              <input id="resetCounterCheckbox" type="checkbox" class="h-4 w-4 rounded border-slate-600 bg-slate-800 text-rose-500 focus:ring-rose-400" />
+              <span data-i18n="resetCounterOpt">बैच काउंटर (resetCounter: true) भी रीसेट करें</span>
+            </label>
+            <div id="confirmResetPlcBox" class="mt-3 hidden items-center justify-between gap-2 rounded-lg border border-rose-500/50 bg-rose-500/10 px-3 py-2">
+              <span class="text-xs font-semibold text-rose-200" data-i18n="confirmResetPlcText">PLC अभी रीस्टार्ट होगा — पुष्टि करें?</span>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="cancelArmedAction('RESET_PLC')" class="rounded-md bg-slate-800 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-700" data-i18n="cancelBtn">रद्द</button>
+                <button type="button" onclick="executeConfirmedAction('RESET_PLC')" class="rounded-md bg-rose-500 px-3 py-1 text-xs font-bold text-white hover:bg-rose-400" data-i18n="confirmSendBtn">पुष्टि व भेजें</button>
+              </div>
+            </div>
+          </div>
+
+          <details class="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <summary class="cursor-pointer font-mono text-[11px] font-semibold text-slate-400 hover:text-slate-200 select-none">
+              ▸ BENCH DIAGNOSTICS · TEST PACKET / SIM (MANUAL)
+            </summary>
+            <div class="mt-2.5 flex flex-wrap items-center gap-2">
+              <button type="button" onclick="injectSampleBatchPacket()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">Test Batch Packet</button>
+              <button type="button" onclick="injectSampleAlertPacket()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">Test Alert Packet</button>
+              <button type="button" id="simLoopBtn" onclick="toggleManualSimLoop()" class="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25">Start Sim Stream</button>
+            </div>
+          </details>
+        </section>
+      </div>
+    </div>
+
+    <footer class="mt-8 flex flex-col items-center justify-between gap-2 border-t border-slate-800/80 pt-4 text-xs text-slate-500 sm:flex-row">
+      <span><strong>LOGICALDOOR</strong> · Danteshwari Cement Product (Bastar)</span>
+      <span class="font-mono">PLC ID: DanteshwariPLCClient · danteshwari/plc01/*</span>
+    </footer>
+  </div>
+
+  <script>
+    const TOPICS = {
+      telemetry: 'danteshwari/plc01/telemetry',
+      batch: 'danteshwari/plc01/batch',
+      alert: 'danteshwari/plc01/alert',
+      report: 'danteshwari/plc01/report',
+      cmd: 'danteshwari/plc01/cmd'
+    };
+
+    const PLC_CLIENT_ID = 'DanteshwariPLCClient';
+    const BROWSER_CLIENT_ID = `DanteshwariDash_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+    const STORAGE_KEYS = {
+      batches: 'danteshwari_plc01_batches_v3',
+      recipes: 'danteshwari_plc01_recipes_v3',
+      alerts: 'danteshwari_plc01_alerts_v3',
+      lang: 'danteshwari_plc01_lang_v3',
+      brokerCfg: 'danteshwari_plc01_broker_v3'
+    };
+
+    const I18N = {
+      hi: {
+        headerSubtitle: 'लाइव ESP32 मास्टर PLC डैशबोर्ड · DanteshwariPLCClient · स्मार्ट 5-चैनल अडैप्टिव बैचिंग',
+        flexDisplayBtn: 'ऑफिस फ्लेक्स मोड',
+        exitFlex: 'डैशबोर्ड खोलें',
+        reconnectBtn: 'रीकनेक्ट',
+        brokerSettingsBtn: 'ब्रोकर सेटिंग्स',
+        brokerHostLabel: 'MQTT ब्रोकर होस्ट',
+        wsPortLabel: 'WS पोर्ट (8884/8000)',
+        applyConnectBtn: 'लागू करें व कनेक्ट',
+        liveTelemetryTitle: 'लाइव टेलीमेट्री (danteshwari/plc01/telemetry)',
+        aggWeightCard: 'AGG वज़न (H1–H4)',
+        aggHopperHint: 'UDP SubNode · Aggregate',
+        cementWeightCard: 'सीमेंट वज़न',
+        totalBatchesLabel: 'कुल बैच',
+        radioSdCardTitle: 'UDP लिंक व SD कार्ड',
+        plcGateCard: 'PLC स्टेट व गेट',
+        recipeEditorTitle: 'रेसिपी एडिटर (SET_RECIPE)',
+        recipeEditorSub: '4 एग्रीगेट हॉपर (0–500 kg) और सीमेंट (0–500 kg) सेट करें',
+        autoResetRecipeLabel: 'रेसिपी अपडेट के बाद ऑटो-रीसेट PLC (resetCounter: false)',
+        aggSubtotalLabel: 'AGG कुल',
+        cementLabel: 'सीमेंट',
+        batchTotalLabel: 'बैच टोटल',
+        sendRecipeBtn: 'रेसिपी भेजें (SET_RECIPE)',
+        reportTitle: 'बैचिंग रिपोर्ट व दिनांक/समय खोज',
+        reportSub: 'SMALL (F) व BIG (G) का अलग-अलग हिसाब + CSV एक्सपोर्ट',
+        requestReportBtn: 'रिपोर्ट मंगवाएं (GET_REPORT)',
+        searchIdLabel: 'बैच ID खोजें',
+        modeFilterLabel: 'मोड फ़िल्टर',
+        fromDateLabel: 'कब से (From)',
+        toDateLabel: 'कब तक (To)',
+        clearFilterBtn: 'फ़िल्टर साफ़',
+        filteredCountLabel: 'फ़िल्टर बैच',
+        repAggTotalLabel: 'कुल AGG',
+        repCementTotalLabel: 'कुल सीमेंट',
+        repGrandTotalLabel: 'कुल मटीरियल',
+        noBatchRecords: 'लाइव ESP32 बैच डेटा का इंतज़ार है। GET_REPORT दबाएं या नीचे Test Packet / Sim उपयोग करें।',
+        alertsTitle: 'सिस्टम अलर्ट फ़ीड',
+        clearAlertsBtn: 'साफ़ करें',
+        noAlertsMsg: 'कोई अलर्ट प्राप्त नहीं हुआ। फ्लो ब्लॉक, बैच अबॉर्ट या SD/PLC अलर्ट यहाँ दिखेंगे।',
+        plcActionsTitle: 'PLC व SD कार्ड नियंत्रण',
+        plcActionsSub: 'पहले Arm करें, फिर Confirm भेजें',
+        formatSdDesc: 'SD कार्ड (/batches.csv) फ़ॉर्मेट व री-इनिशियलाइज़ करें',
+        resetPlcDesc: 'ESP32 मास्टर PLC को सुरक्षित रीस्टार्ट करें',
+        armBtn: 'Arm',
+        confirmFormatSdText: 'क्या आप वाकई SD कार्ड फ़ॉर्मेट करना चाहते हैं?',
+        confirmResetPlcText: 'PLC अभी रीस्टार्ट होगा — पुष्टि करें?',
+        cancelBtn: 'रद्द',
+        confirmSendBtn: 'पुष्टि व भेजें',
+        resetCounterOpt: 'बैच काउंटर (resetCounter: true) भी रीसेट करें',
+        aggHopperLoad: 'AGG लोड सेल (H1–H4)',
+        cementLoadCell: 'सीमेंट लोड सेल',
+        liveWeight: 'लाइव वज़न',
+        plcStatusCard: 'PLC अवस्था व गेट',
+        activeGateLabel: 'सक्रिय गेट',
+        stepProgressLabel: 'स्टेप प्रोग्रेस',
+        noActiveAlert: 'कोई सक्रिय अलर्ट नहीं'
+      },
+      hinglish: {
+        headerSubtitle: 'Live ESP32 Master PLC Dashboard · DanteshwariPLCClient · Smart 5-Channel Adaptive Batching',
+        flexDisplayBtn: 'Office Flex Mode',
+        exitFlex: 'Open Dashboard',
+        reconnectBtn: 'Reconnect',
+        brokerSettingsBtn: 'Broker Settings',
+        brokerHostLabel: 'MQTT Broker Host',
+        wsPortLabel: 'WS Port (8884/8000)',
+        applyConnectBtn: 'Apply & Connect',
+        liveTelemetryTitle: 'Live Telemetry (danteshwari/plc01/telemetry)',
+        aggWeightCard: 'AGG Weight (H1–H4)',
+        aggHopperHint: 'UDP SubNode · Aggregate',
+        cementWeightCard: 'Cement Weight',
+        totalBatchesLabel: 'Total Batches',
+        radioSdCardTitle: 'UDP Link & SD Card',
+        plcGateCard: 'PLC State & Gate',
+        recipeEditorTitle: 'Recipe Editor (SET_RECIPE)',
+        recipeEditorSub: '4 Aggregate Hoppers (0–500 kg) aur Cement (0–500 kg) set karein',
+        autoResetRecipeLabel: 'Auto-Reset PLC after Recipe Update (resetCounter: false)',
+        aggSubtotalLabel: 'AGG Total',
+        cementLabel: 'Cement',
+        batchTotalLabel: 'Batch Total',
+        sendRecipeBtn: 'Send Recipe (SET_RECIPE)',
+        reportTitle: 'Batching Report & Date-Time Search',
+        reportSub: 'SMALL (F) & BIG (G) Separate Summary + CSV Export',
+        requestReportBtn: 'Request Report (GET_REPORT)',
+        searchIdLabel: 'Search Batch ID',
+        modeFilterLabel: 'Mode Filter',
+        fromDateLabel: 'From Date-Time',
+        toDateLabel: 'To Date-Time',
+        clearFilterBtn: 'Clear Filter',
+        filteredCountLabel: 'Filtered Batches',
+        repAggTotalLabel: 'Total AGG',
+        repCementTotalLabel: 'Total Cement',
+        repGrandTotalLabel: 'Total Material',
+        noBatchRecords: 'Waiting for live ESP32 batch data. Click GET_REPORT or use Test Packet / Sim below.',
+        alertsTitle: 'System Alerts Feed',
+        clearAlertsBtn: 'Clear',
+        noAlertsMsg: 'Koi alert nahi aaya. Flow block, batch abort ya SD/PLC alerts yahan dikhenge.',
+        plcActionsTitle: 'PLC & SD Card Controls',
+        plcActionsSub: 'Pehle Arm karein, phir Confirm bhejein',
+        formatSdDesc: 'SD card (/batches.csv) format aur re-init karein',
+        resetPlcDesc: 'ESP32 Master PLC ko safely restart karein',
+        armBtn: 'Arm',
+        confirmFormatSdText: 'Kya aap sach mein SD card format karna chahte hain?',
+        confirmResetPlcText: 'PLC abhi restart hoga — confirm karein?',
+        cancelBtn: 'Cancel',
+        confirmSendBtn: 'Confirm & Send',
+        resetCounterOpt: 'Batch counter (resetCounter: true) bhi reset karein',
+        aggHopperLoad: 'AGG Load Cell (H1–H4)',
+        cementLoadCell: 'Cement Load Cell',
+        liveWeight: 'Live Weight',
+        plcStatusCard: 'PLC Status & Gate',
+        activeGateLabel: 'Active Gate',
+        stepProgressLabel: 'Step Progress',
+        noActiveAlert: 'No active alerts'
+      }
+    };
+
+    let currentLang = localStorage.getItem(STORAGE_KEYS.lang) || 'hi';
+    let mqttClient = null;
+    let isMqttConnected = false;
+    let manualDisconnect = false;
+    let fallbackAttempted = false;
+    let retryTimer = null;
+    let retrySecondsLeft = 0;
+
+    let simLoopActive = false;
+    let simLoopTimer = null;
+    let simStepIdx = 0;
+    let simBatchIdCounter = 900;
+
+    let activeRecipeMode = 'SMALL';
+    let recipes = {
+      SMALL: { agg: [50, 40, 30, 20], cement: 25 },
+      BIG:   { agg: [100, 80, 60, 40], cement: 50 }
+    };
+
+    let telemetryState = {
+      clientId: PLC_CLIENT_ID,
+      aggWeight: 0.0,
+      cementWeight: 0.0,
+      loadCellOk: true,
+      linkMode: 'OFFLINE',
+      sdReady: false,
+      batchCount: 0,
+      state: 'IDLE',
+      mode: '-',
+      gate: 'NONE',
+      gateOpen: false,
+      stepWt: 0.0,
+      stepTarget: 0.0,
+      totalLoaded: 0.0,
+      timestamp: ''
+    };
+
+    let batchHistory = [];
+    let alertsHistory = [];
+    let armedAction = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('browserClientIdText').textContent = BROWSER_CLIENT_ID;
+      loadPersistedState();
+      applyLanguage(currentLang);
+      populateRecipeInputs(activeRecipeMode);
+      renderTelemetryUI();
+      renderBatchReportTable();
+      renderAlertsUI();
+      updateClock();
+      setInterval(updateClock, 1000);
+      setInterval(tickRetryCountdown, 1000);
+      connectMqttBroker(false);
+    });
+
+    function loadPersistedState() {
+      try {
+        const cfgRaw = localStorage.getItem(STORAGE_KEYS.brokerCfg);
+        if (cfgRaw) {
+          const cfg = JSON.parse(cfgRaw);
+          if (cfg.host) document.getElementById('mqttHostInput').value = cfg.host;
+          if (cfg.port) document.getElementById('mqttPortInput').value = cfg.port;
+          if (cfg.path) document.getElementById('mqttPathInput').value = cfg.path;
+          if (typeof cfg.tls === 'boolean') document.getElementById('mqttTlsToggle').checked = cfg.tls;
+        }
+      } catch (e) {}
+      try {
+        const savedRec = localStorage.getItem(STORAGE_KEYS.recipes);
+        if (savedRec) {
+          const parsed = JSON.parse(savedRec);
+          if (parsed.SMALL && parsed.BIG) recipes = parsed;
+        }
+      } catch (e) {}
+      try {
+        const savedBatches = localStorage.getItem(STORAGE_KEYS.batches);
+        if (savedBatches) {
+          const arr = JSON.parse(savedBatches);
+          if (Array.isArray(arr)) batchHistory = arr;
+        }
+      } catch (e) {}
+      try {
+        const savedAlerts = localStorage.getItem(STORAGE_KEYS.alerts);
+        if (savedAlerts) {
+          const arr = JSON.parse(savedAlerts);
+          if (Array.isArray(arr)) alertsHistory = arr;
+        }
+      } catch (e) {}
+    }
+
+    function saveBrokerCfg() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.brokerCfg, JSON.stringify({
+          host: document.getElementById('mqttHostInput').value.trim() || 'broker.hivemq.com',
+          port: Number(document.getElementById('mqttPortInput').value) || 8884,
+          path: document.getElementById('mqttPathInput').value.trim() || '/mqtt',
+          tls: Boolean(document.getElementById('mqttTlsToggle').checked)
+        }));
+      } catch (e) {}
+    }
+
+    function persistBatches() {
+      try { localStorage.setItem(STORAGE_KEYS.batches, JSON.stringify(batchHistory.slice(0, 500))); } catch (e) {}
+    }
+    function persistRecipes() {
+      try { localStorage.setItem(STORAGE_KEYS.recipes, JSON.stringify(recipes)); } catch (e) {}
+    }
+    function persistAlerts() {
+      try { localStorage.setItem(STORAGE_KEYS.alerts, JSON.stringify(alertsHistory.slice(0, 100))); } catch (e) {}
+    }
+
+    let toastTimeout = null;
+    function showToast(msg, type = 'info') {
+      const banner = document.getElementById('toastBanner');
+      const dot = document.getElementById('toastDot');
+      const text = document.getElementById('toastText');
+      text.textContent = msg;
+      dot.className = 'h-2.5 w-2.5 shrink-0 rounded-full ' + (
+        type === 'error' ? 'bg-rose-400' : type === 'success' ? 'bg-emerald-400' : 'bg-amber-400'
+      );
+      banner.classList.remove('hidden');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => banner.classList.add('hidden'), 3600);
+    }
+    function hideToast() { document.getElementById('toastBanner').classList.add('hidden'); }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('flexClock').textContent = now.toLocaleTimeString('en-IN', { hour12: false });
+      document.getElementById('flexDate').textContent = now.toLocaleDateString('hi-IN', {
+        weekday: 'short', day: '2-digit', month: 'short', year: 'numeric'
+      });
+    }
+
+    function toggleLanguage() {
+      currentLang = (currentLang === 'hi') ? 'hinglish' : 'hi';
+      localStorage.setItem(STORAGE_KEYS.lang, currentLang);
+      applyLanguage(currentLang);
+      renderBatchReportTable();
+      renderAlertsUI();
+    }
+
+    function applyLanguage(lang) {
+      const dict = I18N[lang] || I18N.hi;
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      });
+      document.getElementById('langToggleLabel').textContent = (lang === 'hi') ? 'Hinglish' : 'हिंदी';
+    }
+
+    function toggleFlexMode(enable) {
+      const overlay = document.getElementById('flexDisplayOverlay');
+      if (enable) {
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+        renderTelemetryUI();
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } else {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+    }
+
+    function toggleBrokerSettingsDrawer() {
+      document.getElementById('brokerSettingsDrawer').classList.toggle('hidden');
+    }
+
+    function syncTlsWithPort() {
+      const port = Number(document.getElementById('mqttPortInput').value);
+      const tlsCheckbox = document.getElementById('mqttTlsToggle');
+      if (port === 8884) tlsCheckbox.checked = true;
+      else if (port === 8000 || port === 9000 || port === 1883) tlsCheckbox.checked = false;
+    }
+
+    function buildBrokerUrl() {
+      const host = (document.getElementById('mqttHostInput').value || 'broker.hivemq.com').trim();
+      const port = Number(document.getElementById('mqttPortInput').value) || 8884;
+      let path = (document.getElementById('mqttPathInput').value || '/mqtt').trim();
+      if (!path.startsWith('/')) path = '/' + path;
+      const scheme = document.getElementById('mqttTlsToggle').checked ? 'wss' : 'ws';
+      const url = `${scheme}://${host}:${port}${path}`;
+      document.getElementById('activeEndpointLabel').textContent = url;
+      return url;
+    }
+
+    function applyBrokerSettingsAndConnect() {
+      saveBrokerCfg();
+      fallbackAttempted = false;
+      manualDisconnect = false;
+      connectMqttBroker(true);
+    }
+
+    function manualReconnectMqtt() {
+      manualDisconnect = false;
+      fallbackAttempted = false;
+      retrySecondsLeft = 0;
+      connectMqttBroker(true);
+    }
+
+    function disconnectMqttBroker() {
+      manualDisconnect = true;
+      retrySecondsLeft = 0;
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      if (mqttClient) { try { mqttClient.end(true); } catch (e) {} mqttClient = null; }
+      isMqttConnected = false;
+      setMqttStatus('OFFLINE', 'OFFLINE');
+      document.getElementById('retryCountdownBadge').textContent = 'PAUSED';
+      showToast('MQTT disconnected by user', 'info');
+    }
+
+    function scheduleAutoRetry(delaySec = 5) {
+      if (manualDisconnect || isMqttConnected) return;
+      retrySecondsLeft = delaySec;
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => {
+        if (!manualDisconnect && !isMqttConnected) connectMqttBroker(false);
+      }, delaySec * 1000);
+    }
+
+    function tickRetryCountdown() {
+      const badge = document.getElementById('retryCountdownBadge');
+      if (isMqttConnected) { badge.textContent = 'LIVE SYNC'; return; }
+      if (manualDisconnect) { badge.textContent = 'OFFLINE'; return; }
+      badge.textContent = retrySecondsLeft > 0 ? `RETRY ${--retrySecondsLeft}s` : 'CONNECTING';
+    }
+
+    function connectMqttBroker(userTriggered = false) {
+      if (typeof mqtt === 'undefined') {
+        setMqttStatus('OFFLINE', 'MQTT LIB MISSING');
+        scheduleAutoRetry(6);
+        return;
+      }
+      if (mqttClient) { try { mqttClient.end(true); } catch (e) {} mqttClient = null; }
+
+      const url = buildBrokerUrl();
+      setMqttStatus('RECONNECTING', `CONNECTING :${new URL(url).port}`);
+
+      try {
+        mqttClient = mqtt.connect(url, {
+          clientId: BROWSER_CLIENT_ID,
+          clean: true,
+          connectTimeout: 5000,
+          reconnectPeriod: 0
+        });
+
+        mqttClient.on('connect', () => {
+          isMqttConnected = true;
+          fallbackAttempted = false;
+          retrySecondsLeft = 0;
+          if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+          setMqttStatus('CONNECTED', `LIVE :${new URL(url).port}`);
+          document.getElementById('retryCountdownBadge').textContent = 'LIVE SYNC';
+          mqttClient.subscribe([TOPICS.telemetry, TOPICS.batch, TOPICS.alert, TOPICS.report], (err) => {
+            if (!err) publishCommand({ cmd: 'GET_REPORT' }, true);
+          });
+          if (userTriggered) showToast(`Connected to ${url}`, 'success');
+        });
+
+        mqttClient.on('close', () => {
+          const wasConnected = isMqttConnected;
+          isMqttConnected = false;
+          if (manualDisconnect) { setMqttStatus('OFFLINE', 'OFFLINE'); return; }
+          const curHost = (document.getElementById('mqttHostInput').value || 'broker.hivemq.com').trim();
+          const curPort = Number(document.getElementById('mqttPortInput').value) || 8884;
+          if (!wasConnected && !fallbackAttempted && curPort === 8884) {
+            fallbackAttempted = true;
+            document.getElementById('mqttPortInput').value = 8000;
+            document.getElementById('mqttTlsToggle').checked = false;
+            setMqttStatus('RECONNECTING', 'FALLBACK :8000');
+            if (curHost.includes('hivemq.com')) { scheduleAutoRetry(2); return; }
+          }
+          setMqttStatus('RECONNECTING', 'RECONNECTING');
+          scheduleAutoRetry(5);
+        });
+
+        mqttClient.on('message', (topic, messageBuffer) => {
+          handleIncomingMqttMessage(topic, messageBuffer.toString());
+        });
+      } catch (e) {
+        isMqttConnected = false;
+        setMqttStatus('RECONNECTING', 'RETRYING');
+        scheduleAutoRetry(5);
+      }
+    }
+
+    function setMqttStatus(state, label) {
+      const pill = document.getElementById('mqttStatusPill');
+      const dot = document.getElementById('mqttStatusDot');
+      const txt = document.getElementById('mqttStatusText');
+      const flexBadge = document.getElementById('flexConnBadge');
+      txt.textContent = label || state;
+      flexBadge.textContent = label || state;
+      if (state === 'CONNECTED') {
+        pill.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-mono text-emerald-300';
+        dot.className = 'h-2 w-2 rounded-full bg-emerald-400';
+        flexBadge.className = 'rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-mono text-emerald-300';
+      } else if (state === 'RECONNECTING') {
+        pill.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-mono text-amber-300';
+        dot.className = 'h-2 w-2 animate-pulse rounded-full bg-amber-400';
+        flexBadge.className = 'rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-mono text-amber-300';
+      } else {
+        pill.className = 'inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-xs font-mono text-rose-300';
+        dot.className = 'h-2 w-2 rounded-full bg-rose-400';
+        flexBadge.className = 'rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-xs font-mono text-slate-300';
+      }
+    }
+
+    function publishCommand(payloadObj, silent = false) {
+      const jsonStr = JSON.stringify(payloadObj);
+      if (mqttClient && isMqttConnected) {
+        mqttClient.publish(TOPICS.cmd, jsonStr, { qos: 0 }, (err) => {
+          if (err) showToast(`MQTT publish error: ${err.message}`, 'error');
+          else if (!silent) showToast(`Sent → ${payloadObj.cmd}`, 'success');
+        });
+        return true;
+      }
+      if (!silent) showToast('MQTT broker connected nahi hai.', 'error');
+      return false;
+    }
+
+    function handleIncomingMqttMessage(topic, rawText) {
+      let data = null;
+      try { data = JSON.parse(rawText); } catch (e) { return; }
+
+      if (topic === TOPICS.telemetry) {
+        telemetryState = {
+          clientId: data.clientId || PLC_CLIENT_ID,
+          aggWeight: Number(data.aggWeight ?? 0),
+          cementWeight: Number(data.cementWeight ?? 0),
+          loadCellOk: Boolean(data.loadCellOk ?? true),
+          linkMode: String(data.linkMode || (data.wifiChannel ? `CH ${data.wifiChannel}` : 'OFFLINE')),
+          sdReady: Boolean(data.sdReady ?? false),
+          batchCount: Number(data.batchCount ?? telemetryState.batchCount),
+          state: String(data.state || 'IDLE'),
+          mode: String(data.mode || '-'),
+          gate: String(data.gate || 'NONE'),
+          gateOpen: Boolean(data.gateOpen ?? false),
+          stepWt: Number(data.stepWt ?? 0),
+          stepTarget: Number(data.stepTarget ?? 0),
+          totalLoaded: Number(data.totalLoaded ?? 0),
+          timestamp: data.timestamp || new Date().toISOString()
+        };
+        renderTelemetryUI();
+      } else if (topic === TOPICS.batch) {
+        addBatchRecordToHistory(data);
+        if (typeof data.batchId === 'number' && data.batchId > telemetryState.batchCount) {
+          telemetryState.batchCount = data.batchId;
+          renderTelemetryUI();
+        }
+      } else if (topic === TOPICS.alert) {
+        addAlertItem(data);
+      } else if (topic === TOPICS.report) {
+        applyReportPayload(data);
+      }
+    }
+
+    function normalizeBatchRecord(raw) {
+      const aggArr = Array.isArray(raw.agg)
+        ? [0, 1, 2, 3].map((i) => Number(raw.agg[i] ?? 0))
+        : [0, 0, 0, 0];
+      const cementVal = Number(raw.cement ?? 0);
+      const calcSum = aggArr.reduce((a, b) => a + b, 0) + cementVal;
+      const ts = raw.timestamp || new Date().toISOString();
+      return {
+        batchId: Number(raw.batchId ?? 0),
+        mode: String(raw.mode || 'SMALL').toUpperCase(),
+        agg: aggArr,
+        cement: Number(cementVal.toFixed(1)),
+        totalWeight: Number((raw.totalWeight ?? calcSum).toFixed(1)),
+        durationSec: Number(raw.durationSec ?? 0),
+        timestamp: ts,
+        epochMs: Date.parse(ts) || Date.now()
+      };
+    }
+
+    function addBatchRecordToHistory(rawBatch) {
+      const rec = normalizeBatchRecord(rawBatch);
+      const existingIdx = batchHistory.findIndex((b) => b.batchId === rec.batchId && rec.batchId > 0);
+      if (existingIdx >= 0) batchHistory[existingIdx] = rec;
+      else batchHistory.unshift(rec);
+      batchHistory.sort((a, b) => b.batchId - a.batchId || b.epochMs - a.epochMs);
+      persistBatches();
+      renderBatchReportTable();
+    }
+
+    function applyReportPayload(data) {
+      if (typeof data.batchCount === 'number') telemetryState.batchCount = data.batchCount;
+      if (typeof data.sdReady === 'boolean') telemetryState.sdReady = data.sdReady;
+      if (data.linkMode) telemetryState.linkMode = String(data.linkMode);
+
+      if (data.smallRecipe && Array.isArray(data.smallRecipe.agg)) {
+        recipes.SMALL = {
+          agg: [0, 1, 2, 3].map((i) => Number(data.smallRecipe.agg[i] ?? recipes.SMALL.agg[i])),
+          cement: Number(data.smallRecipe.cement ?? recipes.SMALL.cement)
+        };
+      }
+      if (data.bigRecipe && Array.isArray(data.bigRecipe.agg)) {
+        recipes.BIG = {
+          agg: [0, 1, 2, 3].map((i) => Number(data.bigRecipe.agg[i] ?? recipes.BIG.agg[i])),
+          cement: Number(data.bigRecipe.cement ?? recipes.BIG.cement)
+        };
+      }
+      persistRecipes();
+      populateRecipeInputs(activeRecipeMode);
+      if (Array.isArray(data.recentBatches)) {
+        data.recentBatches.forEach((b) => addBatchRecordToHistory(b));
+      }
+      renderTelemetryUI();
+      showToast('Report synced from DanteshwariPLCClient', 'success');
+    }
+
+    function addAlertItem(rawAlert) {
+      const item = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        code: String(rawAlert.code || 'ALERT'),
+        message: String(rawAlert.message || 'PLC Alert'),
+        timestamp: rawAlert.timestamp || new Date().toLocaleTimeString('en-IN', { hour12: false }),
+        acked: false
+      };
+      alertsHistory.unshift(item);
+      persistAlerts();
+      renderAlertsUI();
+      showToast(`ALERT [${item.code}]: ${item.message}`, 'error');
+    }
+
+    function renderTelemetryUI() {
+      const t = telemetryState;
+      const pct = t.stepTarget > 0 ? Math.min(100, Math.max(0, (t.stepWt / t.stepTarget) * 100)) : 0;
+
+      document.getElementById('telAggWeight').textContent = t.aggWeight.toFixed(1);
+      document.getElementById('telCementWeight').textContent = t.cementWeight.toFixed(1);
+      document.getElementById('telBatchCountBadge').textContent = `BATCH #${t.batchCount}`;
+      document.getElementById('telTotalBatches').textContent = t.batchCount;
+      document.getElementById('telLinkModeBadge').textContent = t.linkMode;
+
+      const lcBadge = document.getElementById('loadCellBadge');
+      lcBadge.textContent = t.loadCellOk ? 'LC: OK' : 'LC: TIMEOUT';
+      lcBadge.className = t.loadCellOk
+        ? 'rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-300'
+        : 'rounded-md bg-rose-500/20 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-300';
+
+      const sdEl = document.getElementById('telSdStatus');
+      sdEl.textContent = t.sdReady ? 'READY' : 'OFFLINE';
+      sdEl.className = t.sdReady ? 'mono-num text-xs font-bold text-emerald-400' : 'mono-num text-xs font-bold text-slate-400';
+
+      const plcStateEl = document.getElementById('telPlcState');
+      plcStateEl.textContent = t.state;
+      plcStateEl.className = t.state === 'BATCH_RUNNING'
+        ? 'rounded-md bg-amber-500/20 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300'
+        : 'rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-300';
+
+      document.getElementById('telGateName').textContent = t.gate;
+      const gateStateEl = document.getElementById('telGateState');
+      gateStateEl.textContent = t.gateOpen ? 'OPEN' : 'CLOSED';
+      gateStateEl.className = t.gateOpen
+        ? 'rounded-lg bg-emerald-500/20 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300'
+        : 'rounded-lg bg-slate-800 px-2.5 py-1 font-mono text-xs font-bold text-slate-300';
+
+      document.getElementById('telModeLabel').textContent = `MODE: ${t.mode}`;
+      document.getElementById('telStepProgress').textContent = `${t.stepWt.toFixed(1)} / ${t.stepTarget.toFixed(1)} kg`;
+      document.getElementById('telStepBar').style.width = `${pct}%`;
+      if (t.timestamp) document.getElementById('lastTelemetryTime').textContent = `TS: ${t.timestamp}`;
+
+      document.getElementById('flexAggWeight').textContent = t.aggWeight.toFixed(1);
+      document.getElementById('flexCementWeight').textContent = t.cementWeight.toFixed(1);
+      document.getElementById('flexBatchCounterPill').textContent = `BATCH #${t.batchCount}`;
+      document.getElementById('flexTotalBatches').textContent = t.batchCount;
+      document.getElementById('flexLinkMode').textContent = t.linkMode;
+      document.getElementById('flexSdStatus').textContent = t.sdReady ? 'SD READY' : 'NO SD';
+      document.getElementById('flexPlcState').textContent = t.state;
+      document.getElementById('flexGateBadge').textContent = `${t.gate} · ${t.gateOpen ? 'OPEN' : 'CLOSED'}`;
+      document.getElementById('flexStepText').textContent = `${t.stepWt.toFixed(1)} / ${t.stepTarget.toFixed(1)} kg (${t.mode})`;
+      document.getElementById('flexStepBar').style.width = `${pct}%`;
+      document.getElementById('flexTotalLoaded').textContent = `${t.totalLoaded.toFixed(1)} kg`;
+
+      const flexLc = document.getElementById('flexLcStatus');
+      flexLc.textContent = t.loadCellOk ? 'LC OK' : 'LC CHECK';
+      flexLc.className = t.loadCellOk
+        ? 'rounded-lg bg-emerald-500/15 px-2.5 py-1 text-xs font-mono font-semibold text-emerald-300'
+        : 'rounded-lg bg-rose-500/20 px-2.5 py-1 text-xs font-mono font-semibold text-rose-300';
+
+      const flexAlertBox = document.getElementById('flexLatestAlert');
+      const unacked = alertsHistory.find((a) => !a.acked);
+      if (unacked) {
+        flexAlertBox.className = 'mt-4 rounded-xl border border-rose-500/50 bg-rose-500/15 px-3.5 py-2 text-xs font-semibold text-rose-200';
+        flexAlertBox.textContent = `⚠ [${unacked.code}] ${unacked.message}`;
+      } else {
+        flexAlertBox.className = 'mt-4 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2 text-xs text-slate-300';
+        flexAlertBox.textContent = (I18N[currentLang] || I18N.hi).noActiveAlert;
+      }
+    }
+
+    function switchRecipeMode(mode) {
+      activeRecipeMode = (mode === 'BIG') ? 'BIG' : 'SMALL';
+      const tabSmall = document.getElementById('tabSmallBrick');
+      const tabBig = document.getElementById('tabBigBrick');
+      if (activeRecipeMode === 'SMALL') {
+        tabSmall.className = 'rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition sm:text-sm';
+        tabBig.className = 'rounded-lg px-3.5 py-1.5 text-xs font-bold text-slate-300 transition hover:text-white sm:text-sm';
+      } else {
+        tabBig.className = 'rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition sm:text-sm';
+        tabSmall.className = 'rounded-lg px-3.5 py-1.5 text-xs font-bold text-slate-300 transition hover:text-white sm:text-sm';
+      }
+      populateRecipeInputs(activeRecipeMode);
+    }
+
+    function populateRecipeInputs(mode) {
+      const r = recipes[mode] || { agg: [0, 0, 0, 0], cement: 0 };
+      for (let i = 0; i < 4; i++) document.getElementById(`recAgg${i}`).value = r.agg[i] ?? 0;
+      document.getElementById('recCement').value = r.cement ?? 0;
+      updateRecipePreview();
+    }
+
+    function clamp0to500(val) {
+      return Math.min(500, Math.max(0, Math.round(Number(val) || 0)));
+    }
+
+    function readFormRecipePayload() {
+      const agg = [0, 1, 2, 3].map((i) => clamp0to500(document.getElementById(`recAgg${i}`).value));
+      const cement = clamp0to500(document.getElementById('recCement').value);
+      return { cmd: 'SET_RECIPE', mode: activeRecipeMode, agg, cement };
+    }
+
+    function updateRecipePreview() {
+      const payload = readFormRecipePayload();
+      const aggSum = payload.agg.reduce((a, b) => a + b, 0);
+      document.getElementById('recAggTotal').textContent = `${aggSum} kg`;
+      document.getElementById('recCementTotal').textContent = `${payload.cement} kg`;
+      document.getElementById('recGrandTotal').textContent = `${aggSum + payload.cement} kg`;
+      document.getElementById('recipeJsonPreview').textContent = JSON.stringify(payload);
+    }
+
+    function sendRecipeCommand() {
+      const payload = readFormRecipePayload();
+      recipes[activeRecipeMode] = { agg: [...payload.agg], cement: payload.cement };
+      persistRecipes();
+      const sent = publishCommand(payload, false);
+      if (sent && document.getElementById('autoResetRecipeToggle').checked) {
+        setTimeout(() => {
+          publishCommand({ cmd: 'RESET_PLC', resetCounter: false }, true);
+          showToast('Recipe sent + Auto-Reset PLC triggered (resetCounter: false)', 'success');
+        }, 700);
+      }
+    }
+
+    function requestReportCommand() { publishCommand({ cmd: 'GET_REPORT' }); }
+
+    function resetReportFilters() {
+      document.getElementById('searchBatchId').value = '';
+      document.getElementById('filterBatchMode').value = 'ALL';
+      document.getElementById('filterFromDate').value = '';
+      document.getElementById('filterToDate').value = '';
+      renderBatchReportTable();
+    }
+
+    function getFilteredBatches() {
+      const idQuery = (document.getElementById('searchBatchId').value || '').trim().toLowerCase();
+      const modeFilter = (document.getElementById('filterBatchMode').value || 'ALL').toUpperCase();
+      const fromVal = document.getElementById('filterFromDate').value;
+      const toVal = document.getElementById('filterToDate').value;
+      const fromMs = fromVal ? Date.parse(fromVal) : null;
+      const toMs = toVal ? (Date.parse(toVal) + 59999) : null;
+
+      return batchHistory.filter((item) => {
+        if (idQuery && !String(item.batchId).toLowerCase().includes(idQuery)) return false;
+        if (modeFilter !== 'ALL' && String(item.mode).toUpperCase() !== modeFilter) return false;
+        if (fromMs !== null && !Number.isNaN(fromMs) && item.epochMs < fromMs) return false;
+        if (toMs !== null && !Number.isNaN(toMs) && item.epochMs > toMs) return false;
+        return true;
+      });
+    }
+
+    function renderBatchReportTable() {
+      const tbody = document.getElementById('batchReportBody');
+      const filtered = getFilteredBatches();
+
+      let sCount = 0, sAgg = 0, sCmt = 0, sTot = 0;
+      let bCount = 0, bAgg = 0, bCmt = 0, bTot = 0;
+      let aggSum = 0, cmtSum = 0, grandSum = 0;
+
+      filtered.forEach((b) => {
+        const bAggVal = (b.agg || []).reduce((a, x) => a + Number(x || 0), 0);
+        const bCmtVal = Number(b.cement || 0);
+        const bTotVal = Number(b.totalWeight ?? (bAggVal + bCmtVal));
+        aggSum += bAggVal;
+        cmtSum += bCmtVal;
+        grandSum += bTotVal;
+
+        if (b.mode === 'BIG') {
+          bCount++; bAgg += bAggVal; bCmt += bCmtVal; bTot += bTotVal;
+        } else {
+          sCount++; sAgg += bAggVal; sCmt += bCmtVal; sTot += bTotVal;
+        }
+      });
+
+      document.getElementById('smallCountBadge').textContent = `${sCount} BATCH`;
+      document.getElementById('smallAggSum').textContent = `${sAgg.toFixed(1)} kg`;
+      document.getElementById('smallCmtSum').textContent = `${sCmt.toFixed(1)} kg`;
+      document.getElementById('smallTotSum').textContent = `${sTot.toFixed(1)} kg`;
+
+      document.getElementById('bigCountBadge').textContent = `${bCount} BATCH`;
+      document.getElementById('bigAggSum').textContent = `${bAgg.toFixed(1)} kg`;
+      document.getElementById('bigCmtSum').textContent = `${bCmt.toFixed(1)} kg`;
+      document.getElementById('bigTotSum').textContent = `${bTot.toFixed(1)} kg`;
+
+      document.getElementById('repCount').textContent = filtered.length;
+      document.getElementById('repAggSum').textContent = `${aggSum.toFixed(1)} kg`;
+      document.getElementById('repCementSum').textContent = `${cmtSum.toFixed(1)} kg`;
+      document.getElementById('repGrandSum').textContent = `${grandSum.toFixed(1)} kg`;
+
+      if (filtered.length === 0) {
+        const msg = (I18N[currentLang] || I18N.hi).noBatchRecords;
+        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center font-sans text-xs text-slate-500">${msg}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((b) => {
+        const aggStr = (b.agg || []).map((v) => Number(v || 0).toFixed(0)).join('/');
+        const modeBadgeClass = b.mode === 'BIG'
+          ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+          : 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+        return `
+          <tr class="hover:bg-slate-800/50">
+            <td class="px-3 py-2.5 font-bold text-white">#${b.batchId}</td>
+            <td class="px-3 py-2.5"><span class="rounded border px-2 py-0.5 text-[10px] font-bold ${modeBadgeClass}">${b.mode}</span></td>
+            <td class="px-3 py-2.5 text-sky-200">${aggStr}</td>
+            <td class="px-3 py-2.5 text-amber-200">${Number(b.cement || 0).toFixed(1)}</td>
+            <td class="px-3 py-2.5 font-bold text-emerald-300">${Number(b.totalWeight || 0).toFixed(1)}</td>
+            <td class="px-3 py-2.5 text-slate-400">${Number(b.durationSec || 0)}s</td>
+            <td class="px-3 py-2.5 text-[11px] text-slate-400">${b.timestamp || '-'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function exportBatchesCsv() {
+      const rows = getFilteredBatches();
+      if (rows.length === 0) { showToast('Export karne ke liye koi batch record nahi hai.', 'error'); return; }
+      const headers = ['batch_id', 'mode', 'agg1', 'agg2', 'agg3', 'agg4', 'cement', 'total_weight', 'duration_sec', 'timestamp'];
+      const lines = [headers.join(',')];
+      rows.forEach((b) => {
+        const a = b.agg || [0, 0, 0, 0];
+        lines.push([
+          b.batchId, b.mode, Number(a[0] || 0).toFixed(1), Number(a[1] || 0).toFixed(1),
+          Number(a[2] || 0).toFixed(1), Number(a[3] || 0).toFixed(1), Number(b.cement || 0).toFixed(1),
+          Number(b.totalWeight || 0).toFixed(1), Number(b.durationSec || 0),
+          `"${String(b.timestamp || '').replace(/"/g, '""')}"`
+        ].join(','));
+      });
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `danteshwari_plc01_batches_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`CSV downloaded (${rows.length} batches)`, 'success');
+    }
+
+    function renderAlertsUI() {
+      const container = document.getElementById('alertsFeedContainer');
+      const badge = document.getElementById('alertCountBadge');
+      const unackedCount = alertsHistory.filter((a) => !a.acked).length;
+      badge.textContent = unackedCount > 0 ? `${unackedCount} NEW` : `${alertsHistory.length}`;
+      if (alertsHistory.length === 0) {
+        container.innerHTML = `<div class="rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-6 text-center text-xs text-slate-500">${(I18N[currentLang] || I18N.hi).noAlertsMsg}</div>`;
+        renderTelemetryUI();
+        return;
+      }
+      container.innerHTML = alertsHistory.map((item) => `
+        <div class="rounded-xl border p-3 transition ${item.acked ? 'border-slate-800 bg-slate-950/50 opacity-70' : 'border-rose-500/40 bg-rose-500/10'}">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="rounded bg-rose-500/20 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-300">${item.code}</span>
+                <span class="font-mono text-[11px] text-slate-400">${item.timestamp}</span>
+              </div>
+              <p class="mt-1 text-xs font-medium text-slate-100">${item.message}</p>
+            </div>
+            ${!item.acked
+              ? `<button type="button" onclick="ackAlert('${item.id}')" class="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">ACK</button>`
+              : `<span class="font-mono text-[10px] text-emerald-400">ACKED</span>`}
+          </div>
+        </div>
+      `).join('');
+      renderTelemetryUI();
+    }
+
+    function ackAlert(id) {
+      const found = alertsHistory.find((a) => a.id === id);
+      if (found) { found.acked = true; persistAlerts(); renderAlertsUI(); }
+    }
+    function clearAlertsList() { alertsHistory = []; persistAlerts(); renderAlertsUI(); }
+
+    function armAction(actionName) {
+      armedAction = actionName;
+      document.getElementById('confirmFormatSdBox').classList.toggle('hidden', actionName !== 'FORMAT_SD');
+      document.getElementById('confirmFormatSdBox').classList.toggle('flex', actionName === 'FORMAT_SD');
+      document.getElementById('confirmResetPlcBox').classList.toggle('hidden', actionName !== 'RESET_PLC');
+      document.getElementById('confirmResetPlcBox').classList.toggle('flex', actionName === 'RESET_PLC');
+    }
+
+    function cancelArmedAction(actionName) {
+      if (armedAction === actionName) armedAction = null;
+      const boxId = actionName === 'FORMAT_SD' ? 'confirmFormatSdBox' : 'confirmResetPlcBox';
+      document.getElementById(boxId).classList.add('hidden');
+      document.getElementById(boxId).classList.remove('flex');
+    }
+
+    function executeConfirmedAction(actionName) {
+      if (armedAction !== actionName) return;
+      if (actionName === 'FORMAT_SD') { publishCommand({ cmd: 'FORMAT_SD' }, false); cancelArmedAction('FORMAT_SD'); }
+      else if (actionName === 'RESET_PLC') {
+        const resetCounter = Boolean(document.getElementById('resetCounterCheckbox').checked);
+        publishCommand({ cmd: 'RESET_PLC', resetCounter }, false);
+        cancelArmedAction('RESET_PLC');
+      }
+    }
+
+    function injectSampleBatchPacket() {
+      simBatchIdCounter++;
+      const mode = (simBatchIdCounter % 2 === 0) ? 'BIG' : 'SMALL';
+      const r = recipes[mode] || recipes.SMALL;
+      handleIncomingMqttMessage(TOPICS.batch, JSON.stringify({
+        clientId: PLC_CLIENT_ID, batchId: simBatchIdCounter, mode, agg: r.agg, cement: r.cement,
+        totalWeight: r.agg.reduce((a, b) => a + b, 0) + r.cement, durationSec: 27, timestamp: new Date().toISOString()
+      }));
+    }
+
+    function injectSampleAlertPacket() {
+      handleIncomingMqttMessage(TOPICS.alert, JSON.stringify({
+        clientId: PLC_CLIENT_ID, code: 'FLOW_BLOCK', message: 'Diagnostic test alert on H2 gate',
+        timestamp: new Date().toLocaleTimeString('en-IN', { hour12: false })
+      }));
+    }
+
+    function toggleManualSimLoop() {
+      simLoopActive = !simLoopActive;
+      const btn = document.getElementById('simLoopBtn');
+      const badge = document.getElementById('simBadge');
+      const flexBadge = document.getElementById('flexSimBadge');
+      if (simLoopActive) {
+        btn.textContent = 'Stop Sim Stream';
+        badge.classList.remove('hidden');
+        flexBadge.classList.remove('hidden');
+        simLoopTimer = setInterval(() => {
+          const gates = ['H1', 'H2', 'H3', 'H4', 'CMT'];
+          const g = gates[simStepIdx % 5];
+          const stepTarget = (simStepIdx < 4) ? (recipes.SMALL.agg[simStepIdx] || 20) : (recipes.SMALL.cement || 25);
+          handleIncomingMqttMessage(TOPICS.telemetry, JSON.stringify({
+            clientId: PLC_CLIENT_ID, aggWeight: 72.5, cementWeight: 14.0, loadCellOk: true, linkMode: 'UDP_UNICAST',
+            sdReady: true, batchCount: batchHistory.length, state: 'BATCH_RUNNING', mode: 'SMALL', gate: g,
+            gateOpen: true, stepWt: Number((stepTarget * 0.65).toFixed(1)), stepTarget, totalLoaded: 86.5,
+            timestamp: new Date().toISOString()
+          }));
+          simStepIdx++;
+          if (simStepIdx % 5 === 0) injectSampleBatchPacket();
+        }, 1200);
+      } else {
+        btn.textContent = 'Start Sim Stream';
+        badge.classList.add('hidden');
+        flexBadge.classList.add('hidden');
+        if (simLoopTimer) { clearInterval(simLoopTimer); simLoopTimer = null; }
+      }
+    }
+  </script>
+</body>
+</html>
